@@ -21,8 +21,8 @@ import unittest
 from unittest.mock import patch
 
 from markups import MarkdownMarkup, ReStructuredTextMarkup
-from PyQt6.QtCore import QEvent, QMimeData, Qt
-from PyQt6.QtGui import QImage, QKeyEvent, QTextCursor, QTextDocument
+from PyQt6.QtCore import QEvent, QMimeData, QPoint, Qt, QUrl
+from PyQt6.QtGui import QClipboard, QImage, QKeyEvent, QTextCursor, QTextDocument
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
@@ -123,6 +123,79 @@ class TestClipboardHandling(unittest.TestCase):
         mimeData.setText('pasted text')
         self.editor.insertFromMimeData(mimeData)
         self.assertTrue('pasted text' in self.editor.toPlainText())
+
+    def test_pasteStandaloneMiadiReferences(self):
+        references = (
+            'miadi-tmux://mia@gaia/t8-coaia-narrative-with-medicine-wheel-schema-2612131039',
+            'miadi-tmux:mia@gaia:t8-a',
+            'miadi-chronicle:550/foundations/screenwalk',
+            'miadi-foundation:screenwalk/synthesis.md?mc.show=card#the_story',
+            'miadi-ceremony:ceremony:1:a',
+            'miadi-circle:circle:1:a#seat',
+            'miadi-notebook:0ae51b4c-8ed2-4ee2-a641-2c7e88b7e2ea',
+            'miadi-prototype:miadi-factory-interface-analysis',
+            'miadi-pde:a9a728ee-505f-4ceb-ba49-50a2c3a16e3d',
+            'miadi-review:3cf740b9',
+            'miadi-tracing:eng/trace/94e83f1094c14cc1aeaf3d3b2d94e120',
+            'miadi-trace:eng/94e83f1094c14cc1aeaf3d3b2d94e120',
+            'miadi-prompt:ceremony/miadi-ep120@2',
+            'miadi-capability:jgwill/medicine-wheel/skill/ceremony-guide',
+            'miadi-feature:jgwill/dotagents/musical-composition-review',
+            'miadi-person:node:agent:1789786084482:np9i46',
+            'rise://jgwill/llms-txt/llms-rise-framework.txt@27cf18f',
+        )
+        for reference in references:
+            with self.subTest(reference=reference):
+                self.editor.clear()
+                app.clipboard().setText(f'`{reference}\r\n\r\n`')
+                self.editor.paste()
+                self.assertEqual(self.editor.toPlainText(), reference)
+
+    def test_pasteMiadiReferenceWithImageExtension(self):
+        self.dummytab.markupClass = MarkdownMarkup
+        reference = 'miadi-foundation:screenwalk/image.png'
+        mimeData = QMimeData()
+        mimeData.setUrls([QUrl(reference)])
+        self.editor.insertFromMimeData(mimeData)
+        self.assertEqual(self.editor.toPlainText(), reference)
+
+    def test_pasteInlinePathWithTrailingLineBreak(self):
+        path = '/workspace/repos/jgwill/miadi-orchestration-kit/packages/miadi/'
+        mimeData = QMimeData()
+        mimeData.setText(f'`{path}\n`')
+        self.editor.insertFromMimeData(mimeData)
+        self.assertEqual(self.editor.toPlainText(), f'`{path}`')
+
+        self.editor.clear()
+        self.dummytab.markupClass = MarkdownMarkup
+        mimeData.setText(f'{path}\n')
+        mimeData.setHtml(f'<span style="font-family:monospace">{path}<br></span>')
+        self.editor.insertFromMimeData(mimeData)
+        self.assertEqual(self.editor.toPlainText(), f'`{path}`')
+
+    def test_pastePrimarySelectionPreservesMarkdownText(self):
+        clipboard = app.clipboard()
+        if not clipboard.supportsSelection():
+            self.skipTest('Primary selection is unavailable')
+        self.dummytab.markupClass = MarkdownMarkup
+        self.editor.show()
+        for copied in ('`/workspace/example/`', '`variable`', '2. Second item'):
+            with self.subTest(text=copied):
+                mimeData = QMimeData()
+                mimeData.setText(copied)
+                mimeData.setHtml(f'<p>{copied}</p>')
+                self.editor.clear()
+                clipboard.setMimeData(mimeData, QClipboard.Mode.Selection)
+                QTest.mouseClick(self.editor.viewport(), Qt.MouseButton.MiddleButton,
+                                 pos=QPoint(10, 10))
+                self.assertEqual(self.editor.toPlainText(), copied)
+
+    def test_pasteOrdinaryMarkdownTextVerbatim(self):
+        self.dummytab.markupClass = MarkdownMarkup
+        copied = 'See `miadi-chronicle:550`.\n2\\. Literal period\n\n'
+        app.clipboard().setText(copied)
+        self.editor.paste()
+        self.assertEqual(self.editor.toPlainText(), copied)
 
     def test_pasteHtmlConvertedToMarkdown(self):
         mimeData = QMimeData()

@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
-# Ship the built package as a GitHub Release and add it to apt.sanctuaireagentique.com.
+# Upload the tested build as a GitHub Release. The Miadi Orchestration Kit
+# pins the release asset and publishes it to apt.sanctuaireagentique.com.
 #   bash packaging/deb/release.sh
 #
 # Preconditions: bash packaging/deb/build.sh has produced
-# dist/mia-retext_<version>_amd64.deb for DEBIAN/control's Version. This script
+# dist/miadi-retext_<version>_amd64.deb for DEBIAN/control's Version. This script
 # does not build. The tag is v<version>, made at HEAD if it does not exist.
 #
-# The .deb (about 105 MB) is over the 100 MB the apt Worker accepts, so, as for
-# parallel-code, the repository indexes the release asset and redirects to it.
-# Publishing uses mia-parallel-code's scripts/apt-publish.sh (APT_PUBLISH to use
-# another copy), with APT_PUBLISH_TOKEN from ~/.config/sanctuaire-apt.env and the
-# repository's signing key in the local gpg keyring.
-#
-# Idempotent: when the release exists, it only republishes the apt index.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here/../.."
-publish=${APT_PUBLISH:-/workspace/repos/miadisabelle/mia-parallel-code/scripts/apt-publish.sh}
 
-package=$(sed -n 's/^Package: //p' "$here/mia-retext/DEBIAN/control")
-version=$(sed -n 's/^Version: //p' "$here/mia-retext/DEBIAN/control")
-arch=$(sed -n 's/^Architecture: //p' "$here/mia-retext/DEBIAN/control")
+package=$(sed -n 's/^Package: //p' "$here/miadi-retext/DEBIAN/control")
+version=$(sed -n 's/^Version: //p' "$here/miadi-retext/DEBIAN/control")
+arch=$(sed -n 's/^Architecture: //p' "$here/miadi-retext/DEBIAN/control")
 tag="v$version"
 repo_slug=$(git remote get-url origin | sed -E 's#.*[:/]([^/]+/[^/]+)(\.git)?$#\1#; s#\.git$##')
 deb="$here/dist/${package}_${version}_${arch}.deb"
@@ -34,22 +27,15 @@ if [[ "$built" != "$version" ]]; then
 	echo "$deb is version $built, control says $version: rebuild." >&2
 	exit 1
 fi
-[[ -f "$publish" ]] || { echo "No apt-publish script at $publish (set APT_PUBLISH)." >&2; exit 1; }
-
-publish_to_apt() {
-	if [[ -z "${APT_PUBLISH_TOKEN:-}" && ! -f "$HOME/.config/sanctuaire-apt.env" ]]; then
-		echo "Skipping apt publish: no APT_PUBLISH_TOKEN (see $publish)." >&2
-		return 0
-	fi
+if gh release view "$tag" --repo "$repo_slug" >/dev/null 2>&1; then
 	url=$(gh release view "$tag" --repo "$repo_slug" --json assets \
 		-q ".assets[] | select(.name == \"$(basename "$deb")\") | .url")
-	[[ -n "$url" ]] || { echo "Release $tag has no asset $(basename "$deb")." >&2; exit 1; }
-	bash "$publish" "$deb" "$url"
-}
-
-if gh release view "$tag" --repo "$repo_slug" >/dev/null 2>&1; then
-	echo "Release $tag already exists: https://github.com/${repo_slug}/releases/tag/${tag}"
-	publish_to_apt
+	if [[ -n "$url" ]]; then
+		printf '%s\n' "$url"
+		exit 0
+	fi
+	gh release upload "$tag" --repo "$repo_slug" "$deb" >&2
+	printf 'https://github.com/%s/releases/download/%s/%s\n' "$repo_slug" "$tag" "$(basename "$deb")"
 	exit 0
 fi
 
@@ -71,6 +57,5 @@ sudo apt install $package
 \`\`\`
 (after adding the repository: https://apt.sanctuaireagentique.com)"
 
-gh release create "$tag" --repo "$repo_slug" --title "$package $version" --notes "$notes" "$deb"
-publish_to_apt
-echo "Shipped: https://github.com/${repo_slug}/releases/tag/${tag}"
+gh release create "$tag" --repo "$repo_slug" --title "$package $version" --notes "$notes" "$deb" >&2
+printf 'https://github.com/%s/releases/download/%s/%s\n' "$repo_slug" "$tag" "$(basename "$deb")"

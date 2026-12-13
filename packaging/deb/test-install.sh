@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install a built mia-retext in a clean container and check it runs.
-#   bash packaging/deb/test-install.sh dist/mia-retext_<version>_amd64.deb [image ...]
+# Install a built miadi-retext in a clean container and check it runs.
+#   bash packaging/deb/test-install.sh dist/miadi-retext_<version>_amd64.deb [image ...]
 # Images default to ubuntu:22.04 and ubuntu:24.04. In each: the distribution's
 # retext is installed first and must be replaced; the venv is built; every library
 # the Qt xcb platform plugin needs resolves; ReText opens a file under Xvfb and is
@@ -20,8 +20,8 @@ for image in $images; do
 		apt-get install -y -qq --no-install-recommends retext xvfb xauth >/dev/null
 		apt-get install -y -qq --no-install-recommends "$deb" >/dev/null
 		! dpkg -s retext >/dev/null 2>&1 || { echo "FAIL: retext still installed"; exit 1; }
-		echo "    replaced retext: $(dpkg-query -W -f="\${Package} \${Version}" mia-retext)"
-		plugin=$(ls /usr/lib/mia-retext/venv/lib/python3*/site-packages/PyQt6/Qt6/plugins/platforms/libqxcb.so)
+		echo "    replaced retext: $(dpkg-query -W -f="\${Package} \${Version}" miadi-retext)"
+		plugin=$(ls /usr/lib/miadi-retext/venv/lib/python3*/site-packages/PyQt6/Qt6/plugins/platforms/libqxcb.so)
 		if ldd "$plugin" | grep "not found"; then echo "FAIL: libraries missing for $plugin"; exit 1; fi
 		echo "    xcb plugin: every library resolves"
 		printf "# Test\n\nSome *Markdown*.\n" > /tmp/test.md
@@ -31,14 +31,14 @@ for image in $images; do
 		set -e
 		[ "$rc" = 124 ] || { echo "FAIL: retext exited $rc"; cat /tmp/retext.err; exit 1; }
 		echo "    retext ran under Xvfb until stopped"
-		before=$(stat -c %Y /usr/lib/mia-retext/venv/pyvenv.cfg)
+		before=$(stat -c %Y /usr/lib/miadi-retext/venv/pyvenv.cfg)
 		sleep 1
 		apt-get install -y -qq --reinstall python3-minimal >/dev/null
-		after=$(stat -c %Y /usr/lib/mia-retext/venv/pyvenv.cfg)
+		after=$(stat -c %Y /usr/lib/miadi-retext/venv/pyvenv.cfg)
 		[ "$after" != "$before" ] || { echo "FAIL: reinstalling python3-minimal did not rebuild the venv"; exit 1; }
 		echo "    python3-minimal reinstalled: venv rebuilt"
-		apt-get remove -y -qq mia-retext >/dev/null
-		[ ! -e /usr/lib/mia-retext/venv ] || { echo "FAIL: venv left after remove"; exit 1; }
+		apt-get remove -y -qq miadi-retext >/dev/null
+		[ ! -e /usr/lib/miadi-retext/venv ] || { echo "FAIL: venv left after remove"; exit 1; }
 		echo "    removed: venv gone"
 	'
 done

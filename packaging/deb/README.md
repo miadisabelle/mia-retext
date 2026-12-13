@@ -1,6 +1,6 @@
-# mia-retext (apt package)
+# miadi-retext (apt package)
 
-`sudo apt install mia-retext` installs this fork's ReText from
+`sudo apt install miadi-retext` installs this fork's ReText from
 `https://apt.sanctuaireagentique.com`, the repository that also serves
 `parallel-code` and the `miadi-*` packages. Add the repository first:
 
@@ -9,14 +9,14 @@ curl -fsSL https://apt.sanctuaireagentique.com/sanctuaire-agentique.gpg \
   | sudo tee /usr/share/keyrings/sanctuaire-agentique.gpg >/dev/null
 echo "deb [signed-by=/usr/share/keyrings/sanctuaire-agentique.gpg] https://apt.sanctuaireagentique.com stable main" \
   | sudo tee /etc/apt/sources.list.d/sanctuaire-agentique.list
-sudo apt update && sudo apt install mia-retext
+sudo apt update && sudo apt install miadi-retext
 ```
 
 | | |
 |---|---|
-| replaces | the distribution's `retext` (`Provides`, `Conflicts`, `Replaces`): installing one removes the other |
-| runs | `/usr/bin/retext` → `/usr/lib/mia-retext/venv/bin/retext` |
-| venv | built by `postinst` from `/usr/share/mia-retext/wheels` with `--no-index`, for the host's `python3` (3.10 to 3.14); rebuilt when a package installs `/usr/bin/python3`; removed by `prerm` |
+| replaces | the distribution's `retext` and the former `mia-retext` package. Installing `miadi-retext` keeps the `retext` command and user settings |
+| runs | `/usr/bin/retext` → `/usr/lib/miadi-retext/venv/bin/retext` |
+| venv | built by `postinst` from `/usr/share/miadi-retext/wheels` with `--no-index`, for the host's `python3` (3.10 to 3.14); rebuilt when a package installs `/usr/bin/python3`; removed by `prerm` |
 | wheels | ReText built from this checkout, and PyQt6, Markups, Markdown, docutils, Pygments, pyenchant, chardet pinned in `wheels/requirements.txt` |
 | not included | the WebEngine preview (`PyQt6-WebEngine`) |
 
@@ -25,22 +25,22 @@ distribution's Python packages there.
 
 ## Version
 
-`Version:` in `mia-retext/DEBIAN/control` is `<upstream>-mia<N>`. `<upstream>`
+`Version:` in `miadi-retext/DEBIAN/control` is `<upstream>-mia<N>`. `<upstream>`
 must equal `pyproject.toml`'s version, or `build.sh` stops. Bump `N` for a change
 of ours; after merging an upstream release, set `<upstream>` to it and `N` to 1.
 
 ## Build, test, release
 
 ```bash
-bash packaging/deb/build.sh                          # -> packaging/deb/dist/mia-retext_<version>_amd64.deb
-bash packaging/deb/test-install.sh packaging/deb/dist/mia-retext_<version>_amd64.deb   # docker: ubuntu:22.04, ubuntu:24.04
-bash packaging/deb/release.sh                        # GitHub Release v<version>, then the apt index
+bash packaging/deb/build.sh                          # -> packaging/deb/dist/miadi-retext_<version>_amd64.deb
+bash packaging/deb/test-install.sh packaging/deb/dist/miadi-retext_<version>_amd64.deb   # docker: ubuntu:22.04, ubuntu:24.04
+bash packaging/deb/release.sh                        # GitHub Release v<version> with the tested .deb
 ```
 
 `build.sh` needs `python3` with pip, Qt's `lrelease` (Ubuntu: `qt6-l10n-tools`)
-and `dpkg-deb`. The package is about 105 MB, over the 100 MB the apt Worker
-accepts, so `release.sh` attaches it to the GitHub Release and publishes it with
-mia-parallel-code's `scripts/apt-publish.sh` and that release asset's URL: the
-apt pool redirects there, as it does for `parallel-code`. Publishing needs
-`APT_PUBLISH_TOKEN` in `~/.config/sanctuaire-apt.env` and the signing key
-`43AEC70665D2B71FC9B53C7DB936F575CFCBE635` in the local gpg keyring.
+and `dpkg-deb`. The GitHub Release hosts the package, which is about 105 MB.
+After uploading it, update `packages/miadi/deb/prep/miadi-retext.release` in
+the Orchestration Kit with the version and the SHA-256 of the uploaded `.deb`.
+The kit includes that exact artifact in its build and publishes it to the signed
+APT index. Follow the [kit's Retext release steps](https://github.com/jgwill/miadi-orchestration-kit/tree/main/packages/miadi/deb#miadi-retext)
+to finish publishing and verify an APT install.

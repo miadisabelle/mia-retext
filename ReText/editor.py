@@ -90,6 +90,23 @@ colors = {
 
 colorValues = {}
 
+miadiReferencePattern = re.compile(
+    r'(?:miadi-(?:chronicle|foundation|ceremony|circle|notebook|prototype|pde|review|'
+    r'tracing|trace|prompt|capability|feature|tmux|person):|rise://)[^\s`<>]+', re.IGNORECASE)
+inlinePathPattern = re.compile(r'(?:/|~/|\.\.?/)[^`\r\n\u2028\u2029]*')
+escapedListMarkerPattern = re.compile(r'^(`?[ \t]*[0-9]+)\\\.(?=[ \t])', re.MULTILINE)
+
+def normalizePastedAddress(text):
+    address = text.strip()
+    wrapped = len(address) > 1 and address.startswith('`') and address.endswith('`')
+    if wrapped:
+        address = address[1:-1].strip()
+    if miadiReferencePattern.fullmatch(address):
+        return address
+    if wrapped and inlinePathPattern.fullmatch(address):
+        return f'`{address}`'
+    return None
+
 def updateColorScheme(settings=settings):
     palette = QApplication.palette()
     windowColor = palette.color(QPalette.ColorRole.Window)
@@ -617,12 +634,25 @@ class ReTextEdit(QTextEdit):
         if event.preeditString() or event.commitString() or event.attributes():
             super().inputMethodEvent(event)
 
-    def _convertHtmlToMarkdown(self, html):
+    def _convertHtmlToMarkdown(self, html, plainText):
         document = QTextDocument()
         document.setHtml(html)
-        markdown = document.toMarkdown()
-        markdown = self._normalizeMarkdownListIndentation(markdown)
-        return markdown.rstrip('\n')
+        if plainText is None:
+            plainText = document.toPlainText()
+            if (address := normalizePastedAddress(plainText)) is not None:
+                return address
+
+        markdown = self._normalizeMarkdownListIndentation(document.toMarkdown()).rstrip('\n')
+        if (address := normalizePastedAddress(markdown)) is not None:
+            return address
+
+        # Qt escapes literal backticks and list periods when exporting HTML.
+        # Use the copied text when these escapes account for the difference.
+        unescaped = escapedListMarkerPattern.sub(r'\1.', markdown.replace(r'\`', '`'))
+        visibleText = plainText.rstrip('\r\n')
+        if unescaped != markdown and unescaped in (visibleText, f'`{visibleText}`'):
+            return visibleText
+        return markdown
 
     def _normalizeMarkdownListIndentation(self, text):
         # Normalize nested list indentation in a multi-line Markdown string.
@@ -650,6 +680,10 @@ class ReTextEdit(QTextEdit):
         return ''.join(out)
 
     def insertFromMimeData(self, source):
+        plainText = source.text() if source.hasText() else None
+        if plainText is not None and (address := normalizePastedAddress(plainText)) is not None:
+            self.textCursor().insertText(address)
+            return
         if source.hasUrls():
             url = source.urls()[0]
             mimeType = self.mimeDatabase.mimeTypeForUrl(url)
@@ -662,7 +696,7 @@ class ReTextEdit(QTextEdit):
         if source.hasHtml():
             markupClass = self.tab.getActiveMarkupClass()
             if markupClass == MarkdownMarkup:
-                markdown = self._convertHtmlToMarkdown(source.html())
+                markdown = self._convertHtmlToMarkdown(source.html(), plainText)
                 if markdown:
                     self.textCursor().insertText(markdown)
                     return

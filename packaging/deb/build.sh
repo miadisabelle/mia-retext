@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build mia-retext from this checkout into packaging/deb/dist/.
-#   bash packaging/deb/build.sh   -> dist/mia-retext_<version>_amd64.deb (its path on stdout)
+# Build miadi-retext from this checkout into packaging/deb/dist/.
+#   bash packaging/deb/build.sh   -> dist/miadi-retext_<version>_amd64.deb (its path on stdout)
 #
 # <version> is DEBIAN/control's Version, <upstream>-mia<N>: <upstream> must be
 # pyproject.toml's version. The package carries wheels, not a venv: ReText built
@@ -12,7 +12,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "$here/../.." && pwd)
-tree=$here/mia-retext
+tree=$here/miadi-retext
 py=${PYTHON:-python3}
 pythons="3.10 3.11 3.12 3.13 3.14"
 # Wheels that run on glibc 2.35 (Ubuntu 22.04). pip does not widen a manylinux

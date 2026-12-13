@@ -2,6 +2,6 @@
 # The venv is built at install, so dpkg does not own it; remove it here.
 set -e
 case "$1" in
-remove|deconfigure) rm -rf /usr/lib/mia-retext/venv ;;
+remove|deconfigure) rm -rf /usr/lib/miadi-retext/venv ;;
 esac
 exit 0
